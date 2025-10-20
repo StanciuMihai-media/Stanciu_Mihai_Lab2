@@ -1,0 +1,24 @@
+﻿@page
+@model Stanciu_Mihai_Lab2.Pages.Authors.IndexModel
+
+<h1>Authors</h1>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>FirstName</th>
+            <th>LastName</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var a in Model.Authors)
+        {
+            <tr>
+                <td>@a.ID</td>
+                <td>@a.FirstName</td>
+                <td>@a.LastName</td>
+            </tr>
+        }
+    </tbody>
+</table>
