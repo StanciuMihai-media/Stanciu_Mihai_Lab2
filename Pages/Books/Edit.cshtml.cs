@@ -1,77 +1,87 @@
-﻿using System.Linq;
-using System.Threading.Tasks;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.RazorPages;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
-using Stanciu_Mihai_Lab2.Data;
 using Stanciu_Mihai_Lab2.Models;
 
 namespace Stanciu_Mihai_Lab2.Pages.Books
 {
-    public class EditModel : PageModel
+    public class EditModel : BookCategoriesPageModel
     {
-        private readonly Stanciu_Mihai_Lab2Context _context;
+        private readonly Stanciu_Mihai_Lab2.Data.Stanciu_Mihai_Lab2Context _context;
 
-        public EditModel(Stanciu_Mihai_Lab2Context context)
+        public EditModel(Stanciu_Mihai_Lab2.Data.Stanciu_Mihai_Lab2Context context)
         {
             _context = context;
         }
 
         [BindProperty]
-        public Book Book { get; set; } = new Book();
+        public Book Book { get; set; }
 
         public async Task<IActionResult> OnGetAsync(int? id)
         {
-            if (id == null) return NotFound();
+            if (id == null)
+            {
+                return NotFound();
+            }
 
-            var book = await _context.Book
-                .AsNoTracking()
+            
+            Book = await _context.Book
                 .Include(b => b.Author)
                 .Include(b => b.Publisher)
+                .Include(b => b.BookCategories).ThenInclude(b => b.Category)
+                .AsNoTracking()
                 .FirstOrDefaultAsync(m => m.ID == id);
 
-            if (book == null) return NotFound();
+            if (Book == null)
+            {
+                return NotFound();
+            }
 
-            Book = book;
+            PopulateAssignedCategoryData(_context, Book);
 
-            ViewData["PublisherID"] = new SelectList(await _context.Publisher.ToListAsync(), "ID", "PublisherName", Book.PublisherID);
-            ViewData["AuthorID"] = new SelectList(
-                                        await _context.Author
-                                            .Select(a => new { a.ID, Name = a.FirstName + " " + a.LastName })
-                                            .ToListAsync(),
-                                        "ID", "Name", Book.AuthorID);
+            var authorList = _context.Author.Select(x => new
+            {
+                x.ID,
+                FullName = x.LastName + " " + x.FirstName
+            });
+            ViewData["AuthorID"] = new SelectList(authorList, "ID", "FullName");
+            ViewData["PublisherID"] = new SelectList(_context.Publisher, "ID", "PublisherName");
 
             return Page();
         }
 
-        public async Task<IActionResult> OnPostAsync()
+        public async Task<IActionResult> OnPostAsync(int? id, string[] selectedCategories)
         {
-            if (!ModelState.IsValid)
+            if (id == null)
             {
-                ViewData["PublisherID"] = new SelectList(await _context.Publisher.ToListAsync(), "ID", "PublisherName", Book.PublisherID);
-                ViewData["AuthorID"] = new SelectList(
-                                            await _context.Author
-                                                .Select(a => new { a.ID, Name = a.FirstName + " " + a.LastName })
-                                                .ToListAsync(),
-                                            "ID", "Name", Book.AuthorID);
-                return Page();
+                return NotFound();
             }
 
-            _context.Attach(Book).State = EntityState.Modified;
+            var bookToUpdate = await _context.Book
+                .Include(i => i.Author)
+                .Include(i => i.Publisher)
+                .Include(i => i.BookCategories).ThenInclude(i => i.Category)
+                .FirstOrDefaultAsync(s => s.ID == id);
 
-            try
+            if (bookToUpdate == null)
             {
+                return NotFound();
+            }
+
+           
+            if (await TryUpdateModelAsync<Book>(
+                bookToUpdate,
+                "Book",
+                i => i.Title, i => i.Price, i => i.PublishingDate, i => i.PublisherID, i => i.AuthorID))
+            {
+                UpdateBookCategories(_context, selectedCategories, bookToUpdate);
                 await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                var exists = await _context.Book.AnyAsync(e => e.ID == Book.ID);
-                if (!exists) return NotFound();
-                throw;
+                return RedirectToPage("./Index");
             }
 
-            return RedirectToPage("./Index");
+            UpdateBookCategories(_context, selectedCategories, bookToUpdate);
+            PopulateAssignedCategoryData(_context, bookToUpdate);
+            return Page();
         }
     }
 }
